@@ -20,10 +20,11 @@ const { data: horarios, loaded: horariosLoaded } = useFirestore('horarios', [])
 const { data: pistaSettings, loaded: pistaSettingsLoaded } = useFirestore('pistaSettings', { pricePerHour: 10 })
 const { data: paymentLogs, loaded: logsLoaded } = useFirestore('paymentLogs', [])
 const { data: extras, loaded: extrasLoaded } = useFirestore('extras', {})
+const { data: suspensions, loaded: suspensionsLoaded } = useFirestore('suspensions', {})
 
 const allLoaded = computed(() =>
   cuotasLoaded.value && studentsLoaded.value && paymentsLoaded.value &&
-  holidaysLoaded.value && horariosLoaded.value && pistaSettingsLoaded.value && logsLoaded.value && extrasLoaded.value
+  holidaysLoaded.value && horariosLoaded.value && pistaSettingsLoaded.value && logsLoaded.value && extrasLoaded.value && suspensionsLoaded.value
 )
 
 const tab = ref('pagos')
@@ -133,6 +134,24 @@ function toggleHoliday(date) {
   holidays.value = { ...holidays.value }
 }
 
+// --- Suspensions ---
+const monthSuspensions = computed(() => suspensions.value[currentMonth.value] || [])
+
+function isSuspended(studentId) {
+  return monthSuspensions.value.includes(studentId)
+}
+
+function toggleSuspension(studentId) {
+  const month = currentMonth.value
+  const current = suspensions.value[month] || []
+  if (current.includes(studentId)) {
+    suspensions.value[month] = current.filter(id => id !== studentId)
+  } else {
+    suspensions.value[month] = [...current, studentId]
+  }
+  suspensions.value = { ...suspensions.value }
+}
+
 // --- Extras ---
 const monthExtras = computed(() => extras.value[currentMonth.value] || [])
 
@@ -150,11 +169,14 @@ function removeExtra(id) {
 }
 
 // --- Summary ---
+const activeStudents = computed(() => students.value.filter(s => !isSuspended(s.id)))
+
 const summary = computed(() => {
-  const total = students.value.length
-  const paidStudents = students.value.filter(s => paymentStatus(s.id))
+  const active = activeStudents.value
+  const total = active.length
+  const paidStudents = active.filter(s => paymentStatus(s.id))
   const paid = paidStudents.length
-  const totalAmount = students.value.reduce((sum, s) => sum + getStudentPrice(s), 0)
+  const totalAmount = active.reduce((sum, s) => sum + getStudentPrice(s), 0)
   const paidAmount = paidStudents.reduce((sum, s) => sum + getStudentPrice(s), 0)
   const bizumStudents = paidStudents.filter(s => paymentStatus(s.id) === 'bizum')
   const efectivoStudents = paidStudents.filter(s => paymentStatus(s.id) === 'efectivo')
@@ -222,10 +244,12 @@ const summary = computed(() => {
         :horarios="horarios"
         :payment-status="paymentStatus"
         :get-price="getStudentPrice"
+        :is-suspended="isSuspended"
         @pay="payStudent"
         @unpay="unpayStudent"
         @edit="updateStudent"
         @remove="removeStudent"
+        @toggle-suspend="toggleSuspension"
       />
     </main>
 

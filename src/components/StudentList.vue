@@ -8,9 +8,10 @@ const props = defineProps({
   cuotas: Array,
   horarios: Array,
   paymentStatus: Function,
-  getPrice: Function
+  getPrice: Function,
+  isSuspended: Function
 })
-const emit = defineEmits(['pay', 'unpay', 'remove', 'edit'])
+const emit = defineEmits(['pay', 'unpay', 'remove', 'edit', 'toggleSuspend'])
 
 const editingId = ref(null)
 const editName = ref('')
@@ -152,7 +153,7 @@ function badgeText(method) {
           v-for="student in filteredStudents"
           :key="student.id"
           class="student"
-          :class="{ 'student--paid': paymentStatus(student.id) }"
+          :class="{ 'student--paid': paymentStatus(student.id) && !isSuspended(student.id), 'student--suspended': isSuspended(student.id) }"
         >
           <!-- Edit mode -->
           <div v-if="editingId === student.id" class="edit-form">
@@ -187,6 +188,10 @@ function badgeText(method) {
             <div class="edit-actions">
               <button class="edit-save" @click="saveEdit">Guardar</button>
               <button class="edit-cancel" @click="cancelEdit">Cancelar</button>
+              <button
+                class="edit-suspend"
+                @click="$emit('toggleSuspend', student.id); editingId = null"
+              >{{ isSuspended(student.id) ? 'Reactivar' : 'Suspender' }}</button>
               <button class="edit-delete" @click="$emit('remove', student.id); editingId = null">Eliminar</button>
             </div>
           </div>
@@ -201,23 +206,28 @@ function badgeText(method) {
               </span>
             </div>
 
-            <span class="student__price">{{ getPrice(student).toFixed(2) }}€</span>
+            <template v-if="isSuspended(student.id)">
+              <button class="suspend-badge" @click="$emit('toggleSuspend', student.id)">Suspendido</button>
+            </template>
+            <template v-else>
+              <span class="student__price">{{ getPrice(student).toFixed(2) }}€</span>
 
-            <div class="pay-area">
-              <template v-if="paymentStatus(student.id)">
-                <button
-                  class="status-btn"
-                  :class="statusClass(paymentStatus(student.id))"
-                  @click="confirmUnpayId = student.id"
-                >
-                  {{ statusIcon(paymentStatus(student.id)) }}
-                </button>
-              </template>
-              <template v-else>
-                <button class="pick-btn pick-btn--efectivo" @click="$emit('pay', { id: student.id, method: 'efectivo' })">€</button>
-                <button class="pick-btn pick-btn--bizum" @click="$emit('pay', { id: student.id, method: 'bizum' })">B</button>
-              </template>
-            </div>
+              <div class="pay-area">
+                <template v-if="paymentStatus(student.id)">
+                  <button
+                    class="status-btn"
+                    :class="statusClass(paymentStatus(student.id))"
+                    @click="confirmUnpayId = student.id"
+                  >
+                    {{ statusIcon(paymentStatus(student.id)) }}
+                  </button>
+                </template>
+                <template v-else>
+                  <button class="pick-btn pick-btn--efectivo" @click="$emit('pay', { id: student.id, method: 'efectivo' })">€</button>
+                  <button class="pick-btn pick-btn--bizum" @click="$emit('pay', { id: student.id, method: 'bizum' })">B</button>
+                </template>
+              </div>
+            </template>
           </template>
         </li>
       </TransitionGroup>
@@ -306,6 +316,10 @@ function badgeText(method) {
   background: rgba(212, 237, 218, 0.25);
 }
 
+.student--suspended {
+  opacity: 0.5;
+}
+
 .status-btn {
   width: 2.4rem;
   height: 2.4rem;
@@ -385,6 +399,17 @@ function badgeText(method) {
   white-space: nowrap;
 }
 
+.suspend-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+  white-space: nowrap;
+  margin-left: auto;
+}
+
 .badge--bizum { background: #ede9fe; color: #6b21a8; }
 .badge--efectivo { background: var(--color-paid); color: var(--color-paid-text); }
 .badge--unpaid { background: var(--color-unpaid); color: var(--color-unpaid-text); }
@@ -461,6 +486,18 @@ function badgeText(method) {
   font-weight: 600;
   font-size: 0.8rem;
   padding: 0.4rem 0.8rem;
+}
+
+.edit-suspend {
+  background: transparent;
+  color: #b45309;
+  font-weight: 600;
+  font-size: 0.8rem;
+  padding: 0.4rem 0.8rem;
+}
+
+.edit-suspend:hover {
+  background: #fef3c7;
 }
 
 .edit-delete {
