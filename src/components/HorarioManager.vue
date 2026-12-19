@@ -11,8 +11,11 @@ const DAYS = [
   { value: 0, label: 'Domingo' }
 ]
 
-defineProps({ horarios: Array })
-const emit = defineEmits(['add', 'remove'])
+const props = defineProps({
+  horarios: Array,
+  isSuspended: Function
+})
+const emit = defineEmits(['add', 'remove', 'toggleSuspend'])
 
 const day = ref(1)
 const startTime = ref('18:00')
@@ -59,12 +62,20 @@ function submit() {
     </form>
 
     <ul class="list" v-if="horarios.length">
-      <li v-for="h in horarios" :key="h.id" class="item">
+      <li v-for="h in horarios" :key="h.id" class="item" :class="{ 'item--suspended': isSuspended(h.id) }">
         <div class="item-info">
           <strong>{{ dayLabel(h.day) }}</strong>
           <span class="item-detail">{{ h.startTime }} – {{ h.endTime }}</span>
         </div>
-        <button class="remove-btn" @click="emit('remove', h.id)" title="Eliminar horario">&times;</button>
+        <div class="item-actions">
+          <button
+            class="suspend-btn"
+            :class="{ 'suspend-btn--active': isSuspended(h.id) }"
+            @click="emit('toggleSuspend', h.id)"
+            :title="isSuspended(h.id) ? 'Reactivar' : 'Suspender este mes'"
+          >{{ isSuspended(h.id) ? 'Reactivar' : 'Suspender' }}</button>
+          <button class="remove-btn" @click="emit('remove', h.id)" title="Eliminar horario">&times;</button>
+        </div>
       </li>
     </ul>
     <p v-else class="empty">No hay horarios. Crea uno para agrupar alumnos.</p>
@@ -137,10 +148,15 @@ function submit() {
   justify-content: space-between;
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--color-border);
+  transition: opacity 0.2s;
 }
 
 .item:last-child {
   border-bottom: none;
+}
+
+.item--suspended {
+  opacity: 0.5;
 }
 
 .item-info {
@@ -152,6 +168,34 @@ function submit() {
 .item-detail {
   font-size: 0.8rem;
   color: var(--color-text-muted);
+}
+
+.item-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.suspend-btn {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.suspend-btn:hover {
+  background: #fde68a;
+}
+
+.suspend-btn--active {
+  background: var(--color-primary);
+  color: white;
+}
+
+.suspend-btn--active:hover {
+  background: var(--color-primary-hover);
 }
 
 .remove-btn {

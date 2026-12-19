@@ -21,10 +21,11 @@ const { data: pistaSettings, loaded: pistaSettingsLoaded } = useFirestore('pista
 const { data: paymentLogs, loaded: logsLoaded } = useFirestore('paymentLogs', [])
 const { data: extras, loaded: extrasLoaded } = useFirestore('extras', {})
 const { data: suspensions, loaded: suspensionsLoaded } = useFirestore('suspensions', {})
+const { data: horarioSuspensions, loaded: hSuspLoaded } = useFirestore('horarioSuspensions', {})
 
 const allLoaded = computed(() =>
   cuotasLoaded.value && studentsLoaded.value && paymentsLoaded.value &&
-  holidaysLoaded.value && horariosLoaded.value && pistaSettingsLoaded.value && logsLoaded.value && extrasLoaded.value && suspensionsLoaded.value
+  holidaysLoaded.value && horariosLoaded.value && pistaSettingsLoaded.value && logsLoaded.value && extrasLoaded.value && suspensionsLoaded.value && hSuspLoaded.value
 )
 
 const tab = ref('pagos')
@@ -134,7 +135,63 @@ function toggleHoliday(date) {
   holidays.value = { ...holidays.value }
 }
 
-// --- Suspensions ---
+// --- Horario Suspensions ---
+const monthHorarioSuspensions = computed(() => horarioSuspensions.value[currentMonth.value] || [])
+
+function isHorarioSuspended(horarioId) {
+  return monthHorarioSuspensions.value.includes(horarioId)
+}
+
+const activeHorarios = computed(() =>
+  horarios.value.filter(h => !isHorarioSuspended(h.id))
+)
+
+function getStudentHorarioIds(student) {
+  if (student.horarioIds) return student.horarioIds
+  if (student.horarioId) return [student.horarioId]
+  return []
+}
+
+function toggleHorarioSuspension(horarioId) {
+  const month = currentMonth.value
+  const current = horarioSuspensions.value[month] || []
+  const wasSuspended = current.includes(horarioId)
+
+  if (wasSuspended) {
+    horarioSuspensions.value[month] = current.filter(id => id !== horarioId)
+  } else {
+    horarioSuspensions.value[month] = [...current, horarioId]
+  }
+  horarioSuspensions.value = { ...horarioSuspensions.value }
+
+  // Auto-suspend/unsuspend linked students
+  const linkedStudents = students.value.filter(s =>
+    getStudentHorarioIds(s).includes(horarioId)
+  )
+  const stuSuspensions = suspensions.value[month] || []
+
+  if (wasSuspended) {
+    // Reactivating: unsuspend students linked to this horario
+    // (only if all their horarios are no longer suspended)
+    const updatedHSusp = horarioSuspensions.value[month] || []
+    const toUnsuspend = linkedStudents.filter(s => {
+      const hIds = getStudentHorarioIds(s)
+      return hIds.every(hId => !updatedHSusp.includes(hId))
+    })
+    suspensions.value[month] = stuSuspensions.filter(id =>
+      !toUnsuspend.some(s => s.id === id)
+    )
+  } else {
+    // Suspending: suspend all linked students
+    const newSuspended = linkedStudents
+      .filter(s => !stuSuspensions.includes(s.id))
+      .map(s => s.id)
+    suspensions.value[month] = [...stuSuspensions, ...newSuspended]
+  }
+  suspensions.value = { ...suspensions.value }
+}
+
+// --- Student Suspensions ---
 const monthSuspensions = computed(() => suspensions.value[currentMonth.value] || [])
 
 function isSuspended(studentId) {
@@ -256,7 +313,7 @@ const summary = computed(() => {
     <main class="main" v-else-if="tab === 'gastos'">
       <MonthSelector v-model="currentMonth" />
       <GastosView
-        :horarios="horarios"
+        :horarios="activeHorarios"
         :pista-settings="pistaSettings"
         :month="currentMonth"
         :holidays="monthHolidays"
@@ -277,8 +334,10 @@ const summary = computed(() => {
     <main class="main" v-else>
       <HorarioManager
         :horarios="horarios"
+        :is-suspended="isHorarioSuspended"
         @add="addHorario"
         @remove="removeHorario"
+        @toggle-suspend="toggleHorarioSuspension"
       />
 
       <CuotaManager
